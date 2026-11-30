@@ -1,0 +1,192 @@
+"""Stage 1: Dynamic browser interaction and runtime data acquisition via Playwright."""
+
+from dataclasses import dataclass, field
+import time
+from typing import Any, Dict, List
+
+from .config import AuditConfig
+
+
+OVERLAY_CLEANUP_JS = """
+() => {
+    const selectors = [
+        '[class*="cookie"]',
+        '[id*="cookie"]',
+        '[class*="banner"]',
+        '[class*="modal"]',
+        '[class*="consent"]'
+    ];
+    let removed = 0;
+    document.querySelectorAll(selectors.join(',')).forEach(el => {
+        const style = window.getComputedStyle(el);
+        if (
+            style.position === 'fixed' ||
+            style.position === 'absolute' ||
+            parseInt(style.zIndex || '0', 10) > 100
+        ) {
+            el.remove();
+            removed++;
+        }
+    });
+    return removed;
+}
+"""
+
+
+@dataclass
+class BrowserAuditResult:
+    """Artifacts and checks collected during the Playwright runtime session."""
+
+    captured_apis: List[str] = field(default_factory=list)
+    captured_responses: List[Dict[str, Any]] = field(default_factory=list)
+    footer_text: str = ""
+    ux_404_text: str = ""
+    load_time_ms: int = 0
+    interactivity_ms: int = 0
+    security_cookie_flags: int = 0
+    ui_mobile_responsive: int = 0
+    ui_cross_browser: int = 1
+    security_safe_assets: int = 1
+    website_status: int = 1
+    js_enabled: int = 1
+    https_secured: int = 1
+
+
+class BrowserAuditor:
+    """Drives Chromium via Playwright to collect DOM, network, cookie, and viewport artifacts."""
+
+    def __init__(self, config: AuditConfig) -> None:
+        self.config = config
+
+    @staticmethod
+    def evaluate_cookie_flags(cookies: List[Dict[str, Any]], sample_size: int = 3) -> int:
+        """Return 1 if sampled cookies exist and each enforces HttpOnly or Secure."""
+        if not cookies:
+            return 0
+        sampled = cookies[:sample_size]
+        return 1 if all(c.get("httpOnly", False) or c.get("secure", False) for c in sampled) else 0
+
+    def run(self) -> BrowserAuditResult:
+        """Execute Stage 1 runtime inspection in a single Playwright session."""
+        from playwright.sync_api import sync_playwright
+
+        result = BrowserAuditResult()
+        target_url = self.config.normalized_target_url()
+        result.https_secured = 1 if target_url.startswith("https://") else 0
+
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=self.config.headless)
+            context = browser.new_context(user_agent=self.config.user_agent)
+            page = context.new_page()
+
+            # Step 0: Intercept XHR and Fetch background API traffic
+            def on_request(request: Any) -> None:
+                if request.resource_type in ("xhr", "fetch"):
+                    result.captured_apis.append(request.url)
+
+            def on_response(response: Any) -> None:
+                result.captured_responses.append(
+                    {
+                        "url": response.url,
+                        "status": response.status,
+                        "headers": dict(response.headers),
+                    }
+                )
+
+            page.on("request", on_request)
+            page.on("response", on_response)
+
+            # Step 1: Navigate to target platform
+            start_nav = time.time()
+            response = page.goto(
+                target_url,
+                wait_until="domcontentloaded",
+                timeout=self.config.navigation_timeout_ms,
+            )
+            if response is not None:
+                result.website_status = 1 if 200 <= response.status < 400 else 0
+
+            # Optional human-in-the-loop window (CAPTCHA, consent overlays, dynamic UI)
+            if self.config.manual_wait_ms > 0:
+                print(
+                    f"[*] Waiting {self.config.manual_wait_ms / 1000:.0f}s for manual interaction...",
+                    flush=True,
+                )
+                page.wait_for_timeout(self.config.manual_wait_ms)
+
+            # Clean residual modal/consent overlays before text extraction
+            try:
+                page.evaluate(OVERLAY_CLEANUP_JS)
+            except Exception:
+                pass
+
+            # Scroll to bottom to expose footer and lazy-loaded elements
+            page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+            page.wait_for_timeout(2000)
+
+            result.load_time_ms = round((time.time() - start_nav) * 1000)
+
+            try:
+                interactivity = page.evaluate(
+                    """() => {
+                        const nav = performance.getEntriesByType('navigation')[0];
+                        if (nav && nav.domContentLoadedEventEnd) {
+                            return Math.round(nav.domContentLoadedEventEnd);
+                        }
+                        const t = window.performance.timing;
+                        return Math.max(0, t.domContentLoadedEventEnd - t.navigationStart);
+                    }"""
+                )
+                result.interactivity_ms = int(interactivity or 0)
+            except Exception:
+                result.interactivity_ms = 0
+
+            # Extract trailing 4000 characters (typically containing legal links & footer)
+            try:
+                result.footer_text = page.evaluate(
+                    """() => {
+                        const bodyText = document.body.innerText || '';
+                        return bodyText.length > 4000 ? bodyText.slice(-4000) : bodyText;
+                    }"""
+                )
+            except Exception:
+                result.footer_text = ""
+
+            # Check fallback 404 page
+            try:
+                page.goto(
+                    target_url + "invalid_test_404_page_xyz",
+                    wait_until="domcontentloaded",
+                    timeout=5000,
+                )
+                result.ux_404_text = page.evaluate("() => document.body.innerText").strip()
+            except Exception:
+                result.ux_404_text = "404 page unavailable"
+
+            # Step 1.5: Session cookie flags
+            try:
+                cookies = context.cookies()
+                result.security_cookie_flags = self.evaluate_cookie_flags(cookies)
+            except Exception:
+                result.security_cookie_flags = 0
+
+            # Mobile viewport check (375x812 context)
+            try:
+                mobile_context = browser.new_context(viewport={"width": 375, "height": 812})
+                mobile_page = mobile_context.new_page()
+                mobile_page.goto(target_url, wait_until="domcontentloaded", timeout=15000)
+                viewport_valid = mobile_page.evaluate(
+                    """() => {
+                        const vp = document.querySelector('meta[name="viewport"]');
+                        return Boolean(vp && vp.content && vp.content.includes('width=device-width'));
+                    }"""
+                )
+                result.ui_mobile_responsive = 1 if viewport_valid else 0
+                mobile_page.close()
+                mobile_context.close()
+            except Exception:
+                result.ui_mobile_responsive = 0
+
+            browser.close()
+
+        return result
