@@ -61,3 +61,30 @@ def test_parse_binary_scores_clean_and_fallback():
 def test_combine_error_readability():
     assert SemanticAuditor.combine_error_readability([1, 1, 1, 1, 1, 1]) == 1
     assert SemanticAuditor.combine_error_readability([1, 1, 1, 0, 1, 1]) == 0
+
+
+def test_https_uses_final_resolved_url():
+    assert BrowserAuditor.evaluate_https("https://example.com/") == 1
+    assert BrowserAuditor.evaluate_https("http://example.com/") == 0
+    assert BrowserAuditor.evaluate_https("") == 0
+
+
+def test_safe_assets_detects_mixed_content():
+    page = "https://example.com/"
+    clean = ["https://example.com/app.js", "https://cdn.example.com/style.css"]
+    mixed = clean + ["http://tracker.example.net/pixel.gif"]
+    assert BrowserAuditor.evaluate_safe_assets(page, clean) == 1
+    assert BrowserAuditor.evaluate_safe_assets(page, mixed) == 0
+    assert BrowserAuditor.evaluate_safe_assets("http://example.com/", clean) == 0
+
+
+def test_js_health_requires_execution_and_no_errors():
+    assert BrowserAuditor.evaluate_js_health(True, []) == 1
+    assert BrowserAuditor.evaluate_js_health(True, ["TypeError: x is undefined"]) == 0
+    assert BrowserAuditor.evaluate_js_health(False, []) == 0
+
+
+def test_cross_browser_requires_every_engine():
+    assert BrowserAuditor.evaluate_cross_browser({"firefox": "ok", "webkit": "ok"}) == 1
+    assert BrowserAuditor.evaluate_cross_browser({"firefox": "ok", "webkit": "failed (status 403)"}) == 0
+    assert BrowserAuditor.evaluate_cross_browser({}) == 0

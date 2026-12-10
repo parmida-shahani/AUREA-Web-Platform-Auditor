@@ -93,6 +93,7 @@ class AuditReporter:
         return {
             "timestamp": timestamp,
             "target_url": self.config.normalized_target_url(),
+            "final_url": browser_res.final_url,
             "tested_api_endpoint": det_res.tested_endpoint,
             "pass_rate_percent": round((passed / total) * 100, 1),
             "passed_checks": passed,
@@ -104,6 +105,11 @@ class AuditReporter:
                 "bot_status_code": det_res.bot_status_code,
             },
             "boolean_metrics": boolean_metrics,
+            "diagnostics": {
+                "page_errors": browser_res.page_errors,
+                "cross_browser": browser_res.cross_browser_details,
+                "stage_errors": browser_res.stage_errors,
+            },
             "executive_summary": sem_res.executive_summary,
             "stage_timings_seconds": timings_s,
             "measurify_values_array": self.build_measurify_values(browser_res, det_res, sem_res),

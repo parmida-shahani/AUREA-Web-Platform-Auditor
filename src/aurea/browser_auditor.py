@@ -45,11 +45,15 @@ class BrowserAuditResult:
     interactivity_ms: int = 0
     security_cookie_flags: int = 0
     ui_mobile_responsive: int = 0
-    ui_cross_browser: int = 1
-    security_safe_assets: int = 1
-    website_status: int = 1
-    js_enabled: int = 1
-    https_secured: int = 1
+    ui_cross_browser: int = 0
+    security_safe_assets: int = 0
+    website_status: int = 0
+    js_enabled: int = 0
+    https_secured: int = 0
+    final_url: str = ""
+    page_errors: List[str] = field(default_factory=list)
+    cross_browser_details: Dict[str, str] = field(default_factory=dict)
+    stage_errors: List[str] = field(default_factory=list)
 
 
 class BrowserAuditor:
@@ -66,13 +70,56 @@ class BrowserAuditor:
         sampled = cookies[:sample_size]
         return 1 if all(c.get("httpOnly", False) or c.get("secure", False) for c in sampled) else 0
 
+    @staticmethod
+    def evaluate_https(final_url: str) -> int:
+        """Return 1 if the page finally resolved (after redirects) to an HTTPS URL."""
+        return 1 if (final_url or "").lower().startswith("https://") else 0
+
+    @staticmethod
+    def evaluate_safe_assets(final_url: str, response_urls: List[str]) -> int:
+        """Return 1 if an HTTPS page loaded no sub-resources over plain HTTP (no mixed content)."""
+        if not BrowserAuditor.evaluate_https(final_url):
+            return 0
+        return 0 if any(u.lower().startswith("http://") for u in response_urls) else 1
+
+    @staticmethod
+    def evaluate_js_health(js_executed: bool, page_errors: List[str]) -> int:
+        """Return 1 if JavaScript ran on the page and raised no uncaught exceptions."""
+        return 1 if js_executed and not page_errors else 0
+
+    @staticmethod
+    def evaluate_cross_browser(results: Dict[str, str]) -> int:
+        """Return 1 only if every extra engine loaded the page successfully ("ok")."""
+        return 1 if results and all(v == "ok" for v in results.values()) else 0
+
+    def _check_other_engines(self, p: Any, target_url: str) -> Dict[str, str]:
+        """Load the page headless in Firefox and WebKit and report 'ok' or the failure reason."""
+        details: Dict[str, str] = {}
+        for name in self.config.cross_browser_engines:
+            try:
+                engine = getattr(p, name)
+                b = engine.launch(headless=True)
+                try:
+                    pg = b.new_page()
+                    resp = pg.goto(target_url, wait_until="domcontentloaded", timeout=30000)
+                    text_len = len(pg.evaluate("() => (document.body && document.body.innerText) || ''"))
+                    if resp is not None and resp.status < 400 and text_len > 0:
+                        details[name] = "ok"
+                    else:
+                        status = resp.status if resp is not None else "no response"
+                        details[name] = f"failed (status {status}, {text_len} chars of text)"
+                finally:
+                    b.close()
+            except Exception as exc:  # browser not installed, timeout, crash
+                details[name] = f"error: {str(exc).splitlines()[0][:120]}"
+        return details
+
     def run(self) -> BrowserAuditResult:
         """Execute Stage 1 runtime inspection in a single Playwright session."""
         from playwright.sync_api import sync_playwright
 
         result = BrowserAuditResult()
         target_url = self.config.normalized_target_url()
-        result.https_secured = 1 if target_url.startswith("https://") else 0
 
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=self.config.headless)
@@ -95,6 +142,7 @@ class BrowserAuditor:
 
             page.on("request", on_request)
             page.on("response", on_response)
+            page.on("pageerror", lambda err: result.page_errors.append(str(err)[:200]))
 
             # Step 1: Navigate to target platform
             start_nav = time.time()
@@ -105,6 +153,8 @@ class BrowserAuditor:
             )
             if response is not None:
                 result.website_status = 1 if 200 <= response.status < 400 else 0
+            result.final_url = page.url
+            result.https_secured = self.evaluate_https(page.url)
 
             # Optional human-in-the-loop window (CAPTCHA, consent overlays, dynamic UI)
             if self.config.manual_wait_ms > 0:
@@ -152,6 +202,19 @@ class BrowserAuditor:
             except Exception:
                 result.footer_text = ""
 
+            # JavaScript health: did scripts run, and without uncaught exceptions?
+            try:
+                js_executed = bool(page.evaluate("() => document.scripts.length > 0"))
+            except Exception as exc:
+                js_executed = False
+                result.stage_errors.append(f"js check: {exc}")
+            result.js_enabled = self.evaluate_js_health(js_executed, result.page_errors)
+
+            # Mixed content: every sub-resource of an HTTPS page must also be HTTPS
+            result.security_safe_assets = self.evaluate_safe_assets(
+                result.final_url, [r["url"] for r in result.captured_responses]
+            )
+
             # Check fallback 404 page
             try:
                 page.goto(
@@ -188,5 +251,13 @@ class BrowserAuditor:
                 result.ui_mobile_responsive = 0
 
             browser.close()
+
+            # Cross-browser: the same page must load in Firefox and WebKit too
+            if self.config.cross_browser:
+                result.cross_browser_details = self._check_other_engines(p, target_url)
+                result.ui_cross_browser = self.evaluate_cross_browser(result.cross_browser_details)
+            else:
+                result.cross_browser_details = {"skipped": "run with --cross-browser"}
+                result.ui_cross_browser = 0
 
         return result

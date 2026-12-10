@@ -53,6 +53,11 @@ def parse_args() -> argparse.Namespace:
         help="Also stream results to Measurify REST API using .env credentials",
     )
     parser.add_argument(
+        "--no-cross-browser",
+        action="store_true",
+        help="Skip the Firefox/WebKit load check (the cross-browser indicator is then reported as 0)",
+    )
+    parser.add_argument(
         "--insecure",
         action="store_true",
         help="Disable TLS certificate verification during local testing",
@@ -74,6 +79,8 @@ def main() -> None:
         config.ollama_model = args.model
     if args.output_dir:
         config.output_dir = args.output_dir
+    if args.no_cross_browser:
+        config.cross_browser = False
     if args.insecure:
         config.verify_ssl = False
 

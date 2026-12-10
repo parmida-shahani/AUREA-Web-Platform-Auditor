@@ -21,6 +21,8 @@ class AuditConfig:
     navigation_timeout_ms: int = 45000
     requests_timeout_s: int = 30
     verify_ssl: bool = True
+    cross_browser: bool = True
+    cross_browser_engines: tuple = ("firefox", "webkit")
 
     # Local LLM (Ollama) settings
     ollama_url: str = os.getenv("OLLAMA_URL", "http://localhost:11434/api/generate")
