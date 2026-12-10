@@ -4,10 +4,10 @@
 
 **AUREA (Automated Unified Runtime Auditor)** is a Python framework that audits a live website for **usability, security, interoperability and legal compliance** in one run.
 
-Instead of stitching together disconnected tools, AUREA combines three layers in a single execution session:
+It works in three layers, all inside one browser session:
 1. **Dynamic Browser Automation (Playwright):** Renders modern Single Page Applications (SPAs), intercepts background XHR/Fetch API traffic, inspects session cookies, validates mobile viewport responsiveness, and supports human-in-the-loop interaction (e.g., CAPTCHAs and consent banners).
 2. **Deterministic Validation (Python):** Executes fast, exact rule-based checks for measurable criteria such as mobile responsiveness (`width=device-width`), `HttpOnly`/`Secure` cookie flags, API JSON formatting and schema validity, idempotency, URI versioning, and basic bot protection (`BadBot/1.0`).
-3. **Local Semantic Reasoning (Llama 3 via Ollama):** Evaluates contextual aspects that fixed rules cannot handle reliably—such as GDPR transparency, privacy policy mentions, API semantic naming, and error-message clarity/safety—strictly locally so sensitive runtime payloads never leave the machine.
+3. 3. **Local Semantic Reasoning (Llama 3 via Ollama):** Judges what fixed rules can't check reliably, such as GDPR transparency, privacy policy mentions, API naming, and how clear and safe error messages are. It runs locally, so runtime data never leaves the machine.
 
 Accepted and presented (20 September 2026, Thessaloniki) at **IEEE SEEDA-CECNSM 2026** (*11th South-East Europe Design Automation, Computer Engineering, Computer Networks and Social Media Conference*).
 
@@ -58,7 +58,7 @@ Each JSON report also carries a `diagnostics` block (uncaught page errors, per-e
 
 ## Experimental Evaluation (Pilot Study)
 
-AUREA was evaluated across **25 automated runs** each on two live production platforms with distinct architectures—**PagoPA** (Italian public-administration payment platform) and **Just Eat UK** (commercial SPA)—without site-specific code modifications.
+I ran AUREA **25 times** on each of two live production platforms with different architectures, **PagoPA** (Italian public-administration payments) and **Just Eat UK** (a commercial SPA), with no site-specific code changes.
 
 ### Execution Time Profiling (Intel Core i3, 8 GB RAM, CPU-only local LLM)
 
@@ -70,7 +70,7 @@ AUREA was evaluated across **25 automated runs** each on two live production pla
 | Stage 4: Integrated Reporting | 0.24 | 0.21 |
 | **Total Execution Time** | **602.45** | **437.88** |
 
-* **Key Findings:** Deterministic checks take under 1 second, while local CPU LLM inference accounts for ~93% of total execution time—demonstrating why separating deterministic assertions from LLM reasoning is essential in practical QA pipelines.
+* **Where the time goes:** the deterministic checks take under a second, while the local LLM on CPU takes about 93% of the run. That's why anything a plain rule can check stays out of the LLM.
 * **Human-Expert Agreement:** In a targeted manual validation sample of 15 semantic evaluations (legal transparency and API error-handling checks), AUREA achieved **93% agreement** with independent human expert labeling.
 * **Pass Rates:** PagoPA passed **10 of 16** live-measured indicators (max API response time 457 ms) and Just Eat UK passed **9 of 16** (max 742 ms). In the pilot version (v1.0) five indicators were fixed baseline values, so the dashboards showed 15/21 and 14/21; v1.1 measures all 21.
 
