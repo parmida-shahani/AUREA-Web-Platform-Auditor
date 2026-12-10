@@ -2,7 +2,7 @@
 
 [![tests](https://github.com/parmida-shahani/AUREA-Web-Platform-Auditor/actions/workflows/tests.yml/badge.svg)](https://github.com/parmida-shahani/AUREA-Web-Platform-Auditor/actions/workflows/tests.yml)
 
-**AUREA (Automated Unified Runtime Auditor)** is a modular, object-oriented Python framework for unified runtime auditing of web platforms across **usability, security, interoperability, and legal compliance**.
+**AUREA (Automated Unified Runtime Auditor)** is a Python framework that audits a live website for **usability, security, interoperability and legal compliance** in one run.
 
 Instead of stitching together disconnected tools, AUREA combines three layers in a single execution session:
 1. **Dynamic Browser Automation (Playwright):** Renders modern Single Page Applications (SPAs), intercepts background XHR/Fetch API traffic, inspects session cookies, validates mobile viewport responsiveness, and supports human-in-the-loop interaction (e.g., CAPTCHAs and consent banners).
