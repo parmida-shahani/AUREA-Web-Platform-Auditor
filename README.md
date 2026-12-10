@@ -9,7 +9,7 @@ Instead of stitching together disconnected tools, AUREA combines three layers in
 2. **Deterministic Validation (Python):** Executes fast, exact rule-based checks for measurable criteria such as mobile responsiveness (`width=device-width`), `HttpOnly`/`Secure` cookie flags, API JSON formatting and schema validity, idempotency, URI versioning, and basic bot protection (`BadBot/1.0`).
 3. **Local Semantic Reasoning (Llama 3 via Ollama):** Evaluates contextual aspects that fixed rules cannot handle reliably—such as GDPR transparency, privacy policy mentions, API semantic naming, and error-message clarity/safety—strictly locally so sensitive runtime payloads never leave the machine.
 
-Published and presented at **IEEE SEEDA-CECNSM 2026** (*11th South-East Europe Design Automation, Computer Engineering, Computer Networks and Social Media Conference*).
+Accepted and presented (18 September 2026, Thessaloniki) at at **IEEE SEEDA-CECNSM 2026** (*11th South-East Europe Design Automation, Computer Engineering, Computer Networks and Social Media Conference*).
 
 ---
 
