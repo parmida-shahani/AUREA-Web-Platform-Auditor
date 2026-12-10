@@ -1,5 +1,7 @@
 # AUREA: An LLM-Augmented Web Platform Auditing Framework
 
+[![tests](https://github.com/parmida-shahani/AUREA-Web-Platform-Auditor/actions/workflows/tests.yml/badge.svg)](https://github.com/parmida-shahani/AUREA-Web-Platform-Auditor/actions/workflows/tests.yml)
+
 **AUREA (Automated Unified Runtime Auditor)** is a modular, object-oriented Python framework for unified runtime auditing of web platforms across **usability, security, interoperability, and legal compliance**.
 
 Instead of stitching together disconnected tools, AUREA combines three layers in a single execution session:
@@ -40,6 +42,20 @@ Target Web Platform
 
 ---
 
+## The 21 Indicators
+
+Every run reports 21 Boolean indicators. Since v1.1 all 21 are measured on the live page; none are fixed values.
+
+| Source | Indicators |
+| :--- | :--- |
+| Playwright (browser session) | Website status · HTTPS on the final URL · JavaScript runs without uncaught errors · No mixed content (safe assets) · Loads in Firefox and WebKit (cross-browser) · Mobile viewport · Cookie flags |
+| Python rules (HTTP) | Bot blocking · API idempotency · JSON content type · Parsable schema · URI versioning |
+| Local LLM (Llama 3) | Privacy policy · GDPR / cookie consent · Terms of service · Data collection / opt-out · Data transparency · API semantic naming · RESTful style · Readable 404/400/500 errors · Error safety |
+
+Each JSON report also carries a `diagnostics` block (uncaught page errors, per-engine cross-browser results, stage errors), so a failed indicator can be told apart from a crashed check.
+
+---
+
 ## Experimental Evaluation (Pilot Study)
 
 AUREA was evaluated across **25 automated runs** each on two live production platforms with distinct architectures—**PagoPA** (Italian public-administration payment platform) and **Just Eat UK** (commercial SPA)—without site-specific code modifications.
@@ -56,7 +72,7 @@ AUREA was evaluated across **25 automated runs** each on two live production pla
 
 * **Key Findings:** Deterministic checks take under 1 second, while local CPU LLM inference accounts for ~93% of total execution time—demonstrating why separating deterministic assertions from LLM reasoning is essential in practical QA pipelines.
 * **Human-Expert Agreement:** In a targeted manual validation sample of 15 semantic evaluations (legal transparency and API error-handling checks), AUREA achieved **93% agreement** with independent human expert labeling.
-* **Dashboard Pass Rates:** PagoPA achieved **71%** overall (15/21 Boolean indicators; max API response time 457 ms) and Just Eat UK achieved **67%** overall (14/21 Boolean indicators; max API response time 742 ms).
+* **Pass Rates:** PagoPA passed **10 of 16** live-measured indicators (max API response time 457 ms) and Just Eat UK passed **9 of 16** (max 742 ms). In the pilot version (v1.0) five indicators were fixed baseline values, so the dashboards showed 15/21 and 14/21; v1.1 measures all 21.
 
 ---
 
@@ -72,6 +88,7 @@ AUREA-Web-Platform-Auditor/
 │       ├── semantic_llm.py       # Stage 3: Local Ollama (Llama 3) prompts & strict parsing
 │       ├── reporter.py           # Stage 4: Local JSON report & optional Measurify REST API
 │       └── pipeline.py           # End-to-end pipeline orchestration & timing profiler
+├── .github/workflows/tests.yml   # CI: unit tests on every push
 ├── tests/
 │   └── test_validators.py        # Pytest unit tests for deterministic rules & LLM parsing
 ├── main.py                       # CLI entry point
@@ -103,7 +120,7 @@ venv\Scripts\activate
 source venv/bin/activate
 
 pip install -r requirements.txt
-playwright install chromium
+playwright install chromium firefox webkit
 ```
 
 ### Configuration (Optional)
@@ -119,6 +136,9 @@ python main.py --url https://www.pagopa.gov.it/
 
 # Run headless without manual pause
 python main.py --url https://www.pagopa.gov.it/ --headless --wait 0
+
+# Skip the Firefox/WebKit check (faster; cross-browser indicator reported as 0)
+python main.py --url https://www.pagopa.gov.it/ --no-cross-browser
 ```
 Each run generates a structured JSON report under `reports/` containing all 21 Boolean indicators, quantitative timings, stage profiling, and the LLM-generated executive summary.
 
