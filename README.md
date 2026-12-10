@@ -7,7 +7,7 @@
 It works in three layers, all inside one browser session:
 1. **Dynamic Browser Automation (Playwright):** Renders modern Single Page Applications (SPAs), intercepts background XHR/Fetch API traffic, inspects session cookies, validates mobile viewport responsiveness, and supports human-in-the-loop interaction (e.g., CAPTCHAs and consent banners).
 2. **Deterministic Validation (Python):** Executes fast, exact rule-based checks for measurable criteria such as mobile responsiveness (`width=device-width`), `HttpOnly`/`Secure` cookie flags, API JSON formatting and schema validity, idempotency, URI versioning, and basic bot protection (`BadBot/1.0`).
-3. 3. **Local Semantic Reasoning (Llama 3 via Ollama):** Judges what fixed rules can't check reliably, such as GDPR transparency, privacy policy mentions, API naming, and how clear and safe error messages are. It runs locally, so runtime data never leaves the machine.
+3.  **Local Semantic Reasoning (Llama 3 via Ollama):** Judges what fixed rules can't check reliably, such as GDPR transparency, privacy policy mentions, API naming, and how clear and safe error messages are. It runs locally, so runtime data never leaves the machine.
 
 Accepted and presented (20 September 2026, Thessaloniki) at **IEEE SEEDA-CECNSM 2026** (*11th South-East Europe Design Automation, Computer Engineering, Computer Networks and Social Media Conference*).
 
